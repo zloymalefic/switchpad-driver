@@ -1,0 +1,85 @@
+# SwitchPad
+
+[Русский](README.ru.md)
+
+A Windows 11 driver for the Nintendo Switch Pro Controller (`057E:2009`) over USB, and for controllers that present themselves as one. It is written in Rust and ports the protocol of the Linux [`hid-nintendo`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-nintendo.c) driver.
+
+Windows has no XInput support for this controller, so Game Bar, the Xbox app and most games ignore it. SwitchPad adds a virtual Xbox gamepad and keeps the original controller visible, so programs that read it directly (Steam, SDL games) still get its gyro.
+
+> **Early version.** Tested on one PC with one controller: an 8BitDo Ultimate 2 Bluetooth in Switch mode, through its 2.4 GHz USB adapter. An original Nintendo controller has not been tested. There is no signed release: you build the driver yourself.
+
+## Status
+
+| Feature | State |
+|---|---|
+| Buttons, sticks, D-pad and triggers through XInput | works |
+| Home button, Game Bar, on-screen keyboard | works |
+| Games without Steam Input | works (Hogwarts Legacy) |
+| Gyro and rumble in SDL games | the game detects them, not yet confirmed in play |
+| Rumble through XInput | implemented, not confirmed |
+| Game Bar while Steam is running | not tested |
+| Bluetooth connection to the PC, Joy-Cons, Switch 2 controllers | not supported |
+
+## Buttons
+
+Buttons follow their **labels**, as on a Switch. Linux maps them by position instead.
+
+| Controller | Xbox |
+|---|---|
+| A, B, X, Y | A, B, X, Y |
+| L, R, ZL, ZR | LB, RB, LT, RT (the triggers are on or off) |
+| − , + | View, Menu |
+| Home | Xbox button |
+| Capture | not available in XInput |
+
+To map by position, replace `Layout::Label` with `Layout::Position` in `driver/src/usb.rs` and build again.
+
+## Install
+
+See the [installation guide](docs/INSTALL.md): what to install, how to build, install, check and remove the driver, and what to do when something does not work.
+
+**What it changes on your PC:** `install.ps1` creates a certificate on your PC, adds it to the trusted root and trusted publisher stores of the machine, signs the driver with it and deletes the private key. Test mode is not needed. `uninstall.ps1` removes the driver and the certificate.
+
+## How it works
+
+One DLL serves two devices in one user-mode (UMDF) process. It has no kernel code of its own.
+
+| Device | Stack, top to bottom | Used by |
+|---|---|---|
+| Controller `USB\VID_057E&PID_2009` | MsHidUmdf > switchpad > WinUSB | Steam, SDL games |
+| Virtual gamepad, a child of the controller | xinputhid > MsHidUmdf > switchpad | XInput games, Game Bar, Windows |
+
+Both report `057E:2009`, because SDL skips an XInput gamepad when it already reads the same controller directly. This is meant to prevent double presses.
+
+`xinputhid.sys` is part of Windows. It has to be listed in the `UpperFilters` property of the device: `Windows.Gaming.Input.dll` looks for it there to read the gamepad through XInput. With the `AddFilter` directive the property stays empty, and Game Bar opens but cannot be controlled.
+
+| Folder | Contents |
+|---|---|
+| `core` | the protocol, without I/O or Windows calls, with tests |
+| `driver` | the UMDF driver and its INF |
+
+Places that differ from Linux on purpose are marked "Differs from Linux" in the code.
+
+## Known limitations
+
+- The virtual gamepad uses the hardware ID `VID_1209&PID_0001`, which [pid.codes](https://pid.codes/1209/0001/) reserves for private testing. It must be replaced before anyone distributes a built driver.
+- The package does not pass `infverif /h`, which Microsoft signing requires, because the INF refers to `xinputhid`.
+
+## Development
+
+```powershell
+cargo test -p switchpad-core
+cargo clippy --all-targets -- -D warnings
+```
+
+`build.ps1 -SelfTest` followed by `selftest.ps1` checks Game Bar without touching the controller. Such a build lets any program press buttons, so do not keep it installed.
+
+## Licence and credits
+
+`driver` is GPL-3.0-or-later and `core` is GPL-2.0-or-later. The built driver combines both and is covered by GPL-3.0-or-later. The texts are in [LICENSES](LICENSES).
+
+- Linux `hid-nintendo`: Daniel J. Ogorchock, Nadia Holmquist Pedersen, Emily Strickland, Ryan McClelland, Valve Software
+- [Nintendo_Switch_Reverse_Engineering](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering): rumble tables and protocol notes
+- [WinStadia](https://github.com/aisk/WinStadia) (GPL-3.0): the Xbox gamepad descriptor
+
+This project is not affiliated with Nintendo, Microsoft, Valve or 8BitDo. Their names are used only to say what the driver works with. The software comes without any warranty.

@@ -1,0 +1,133 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+CatalogFile = switchpad.cat
+DriverVer   = ; set by stampinf
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+switchpad.dll = 1
+
+[Manufacturer]
+%Provider% = Devices, NT$ARCH$.10.0...22000
+
+[Devices.NT$ARCH$.10.0...22000]
+%Usb.Desc% = Usb, USB\VID_057E&PID_2009
+; Created by AddComponent below as a child of the controller, so it comes and goes
+; with it and shares its container. WGI hides 057E:2009 with this usage by the
+; numbers in a device ID (Control\GameInput\Devices), so this one has its own:
+; pid.codes keeps 1209:0001 for private tests, a release needs a registered PID.
+; The device itself still reports 057E:2009, which is what SDL compares to skip
+; the second copy.
+%Pad.Desc% = Pad, SWC\VID_1209&PID_0001
+
+[CopyDll]
+switchpad.dll
+
+; The controller. From top to bottom: MsHidUmdf, this driver, WinUSB.
+[Usb.NT]
+CopyFiles = CopyDll
+Include   = MsHidUmdf.inf, WUDFRD.inf, winusb.inf
+Needs     = MsHidUmdf.NT, WUDFRD_LowerFilter.NT, WINUSB_LowerFilter.NT
+
+[Usb.NT.HW]
+Include = MsHidUmdf.inf, WUDFRD.inf, winusb.inf
+Needs   = MsHidUmdf.NT.HW, WUDFRD_LowerFilter.NT.HW, WINUSB_LowerFilter.NT.HW
+AddReg  = Group
+
+[Usb.NT.Components]
+AddComponent = XInput,, XInputComponent
+
+; Windows puts SWC\ in front of the ID.
+[XInputComponent]
+ComponentIDs = VID_1209&PID_0001
+Description  = %Pad.Desc%
+
+[Usb.NT.Services]
+Include = MsHidUmdf.inf, WUDFRD.inf, winusb.inf
+Needs   = MsHidUmdf.NT.Services, WUDFRD_LowerFilter.NT.Services, WINUSB_LowerFilter.NT.Services
+
+[Usb.NT.Filters]
+Include = winusb.inf, WUDFRD.inf
+Needs   = WINUSB_LowerFilter.NT.Filters, WUDFRD_LowerFilter.NT.Filters
+
+[Usb.NT.Wdf]
+UmdfService               = switchpad, Umdf
+UmdfServiceOrder          = switchpad
+UmdfDispatcher            = WinUsb
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy      = AllowNullAndUnknownFileObjects
+UmdfMethodNeitherAction   = Copy
+UmdfFsContextUsePolicy    = CanUseFsContext2
+UmdfHostProcessSharing    = ProcessSharingEnabled
+
+; The virtual gamepad. xinputhid.sys above it is part of Windows.
+[Pad.NT]
+CopyFiles = CopyDll
+AddReg    = XInputSettings
+Include   = MsHidUmdf.inf, WUDFRD.inf
+Needs     = MsHidUmdf.NT, WUDFRD_LowerFilter.NT
+
+[Pad.NT.HW]
+Include = MsHidUmdf.inf, WUDFRD.inf
+Needs   = MsHidUmdf.NT.HW, WUDFRD_LowerFilter.NT.HW
+AddReg  = Group, XInputFilter
+
+[Pad.NT.Services]
+Include    = MsHidUmdf.inf, WUDFRD.inf
+Needs      = MsHidUmdf.NT.Services, WUDFRD_LowerFilter.NT.Services
+AddService = xinputhid, 0x000001f8, XInputService
+
+[Pad.NT.Filters]
+Include   = WUDFRD.inf
+Needs     = WUDFRD_LowerFilter.NT.Filters
+
+[Pad.NT.Wdf]
+UmdfService               = switchpad, Umdf
+UmdfServiceOrder          = switchpad
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy      = AllowNullAndUnknownFileObjects
+UmdfMethodNeitherAction   = Copy
+UmdfFsContextUsePolicy    = CanUseFsContext2
+UmdfHostProcessSharing    = ProcessSharingEnabled
+
+; Both devices share one host process, see link.rs.
+[Group]
+HKR,,"DeviceGroupId",,"SwitchPad"
+
+[XInputSettings]
+HKR,,DevicePropertyFlags,0x00010001,1
+
+; Not AddFilter: Windows.Gaming.Input, which feeds Game Bar, looks for xinputhid in
+; the UpperFilters property to read the gamepad through XInput. Otherwise it reads
+; plain HID, and xinputhid holds that back while a window owns the gamepad.
+[XInputFilter]
+HKR,,"UpperFilters",0x00010008,"xinputhid"
+
+[XInputService]
+DisplayName    = %XInput.Desc%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\xinputhid.sys
+LoadOrderGroup = Base
+
+[Umdf]
+UmdfLibraryVersion = $UMDFVERSION$
+ServiceBinary      = %13%\switchpad.dll
+
+[Strings]
+Provider    = "SwitchPad"
+Disk        = "SwitchPad"
+Usb.Desc    = "Switch Pro Controller (SwitchPad)"
+Pad.Desc    = "Switch Pro Controller, XInput (SwitchPad)"
+XInput.Desc = "XINPUT HID Filter Driver"
