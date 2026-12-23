@@ -11,6 +11,7 @@
 mod hid;
 mod link;
 mod pad;
+mod player;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod usb;

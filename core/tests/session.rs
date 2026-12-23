@@ -23,7 +23,7 @@ impl Sim {
     fn new(answers: bool, streams: bool) -> Self {
         let mut sent = vec![];
         let mut send = |p: &Packet| sent.push((0, p.as_bytes().to_vec()));
-        let session = Session::start(Layout::Label, 0, &mut send);
+        let session = Session::start(Layout::Label, 0, 0, &mut send);
         Self {
             now: 0,
             session,

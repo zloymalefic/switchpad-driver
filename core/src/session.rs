@@ -52,6 +52,7 @@ enum Phase {
 #[derive(Debug)]
 pub struct Session {
     layout: Layout,
+    player: usize,
     guard: Guard,
     sender: Sender,
     phase: Phase,
@@ -68,9 +69,11 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(layout: Layout, now: u64, send: Send) -> Self {
+    /// `player`: number to show on the controller, from 0.
+    pub fn start(layout: Layout, player: usize, now: u64, send: Send) -> Self {
         let mut session = Self {
             layout,
+            player,
             guard: Guard::default(),
             sender: Sender::default(),
             phase: Phase::Pause { until: now },
@@ -89,7 +92,7 @@ impl Session {
 
     fn begin_init(&mut self, now: u64, send: Send) {
         self.streamed = false;
-        let (init, action) = Init::start(&mut self.sender);
+        let (init, action) = Init::start(self.player, &mut self.sender);
         self.phase = Phase::Starting { init, deadline: now };
         self.act(action, now, send);
     }

@@ -26,6 +26,9 @@ pub mod sub {
     pub const ENABLE_VIBRATION: u8 = 0x48;
 }
 
+/// The lights for each player, from Linux: bit 0 is the first light.
+const PLAYER_LIGHTS: [u8; 8] = [0b0001, 0b0011, 0b0111, 0b1111, 0b1001, 0b0101, 0b1101, 0b0110];
+
 const MAX_LEN: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,9 +96,9 @@ impl Sender {
         self.subcommand(sub::ENABLE_VIBRATION, &[1])
     }
 
-    /// Low four bits of `on`: one per light.
-    pub fn player_lights(&mut self, on: u8) -> Packet {
-        self.subcommand(sub::SET_PLAYER_LIGHTS, &[on & 0x0F])
+    /// Shows the number of the player, counted from 0.
+    pub fn player_lights(&mut self, player: usize) -> Packet {
+        self.subcommand(sub::SET_PLAYER_LIGHTS, &[PLAYER_LIGHTS[player % PLAYER_LIGHTS.len()]])
     }
 
     pub fn flash_read(&mut self, address: u32, len: u8) -> Packet {
