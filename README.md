@@ -84,6 +84,7 @@ Places that differ from Linux on purpose are marked "Differs from Linux" in the 
 
 ## Known limitations
 
+- In the new web-based interface of the Xbox app (seen in 2701.1001.48.0), B selects and A goes back. It reads the controller through the browser engine, which orders the buttons of Nintendo controllers by position. Game Bar and the old interface of the app are not affected. While the app still includes the old interface, this command opens it: `Start-Process "shell:AppsFolder\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.AppL"`
 - A game that reads both XInput and the controller itself may react to every press twice. SwitchPad does not hide the original controller, because Steam and SDL games would then lose its gyro.
 - The two devices of a controller must run in the same process. If the driver keeps crashing, Windows may move them apart, and the virtual gamepad then stays silent.
 - The package does not pass `infverif /h`, which Microsoft signing requires, because the INF refers to `xinputhid`.
