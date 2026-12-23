@@ -6,7 +6,21 @@ A Windows 11 driver for the Nintendo Switch Pro Controller (`057E:2009`) over US
 
 Windows has no XInput support for this controller, so Game Bar, the Xbox app and most games ignore it. SwitchPad adds a virtual Xbox gamepad and keeps the original controller visible, so programs that read it directly (Steam, SDL games) still get its gyro.
 
-> **Early version.** Tested on one PC with one controller: an 8BitDo Ultimate 2 Bluetooth in Switch mode, through its 2.4 GHz USB adapter. An original Nintendo controller has not been tested. There is no signed release: you build the driver yourself.
+> **Early version.** Made and tested with the **8BitDo Ultimate 2 Bluetooth**. There is no signed release: you build the driver yourself.
+
+## Tested hardware
+
+| | |
+|---|---|
+| Controller | **8BitDo Ultimate 2 Bluetooth**, Switch mode (S) |
+| Connection | its own 2.4 GHz USB adapter ("8BitDo UM 2 Receiver") |
+| What Windows sees | `USB\VID_057E&PID_2009`, "Pro Controller" |
+| PC | one, Windows 11 Pro x64 |
+| Checked | every button, both sticks, D-pad and triggers, Home, Game Bar, Hogwarts Legacy without Steam Input |
+
+"Ultimate 2" is 8BitDo's name for the model. It has nothing to do with the Nintendo Switch 2, whose controllers are not supported.
+
+**Not tested:** an original Nintendo Switch Pro Controller, a cable connection and controllers of other brands. They should work if Windows shows them as `057E:2009`. Reports are welcome.
 
 ## Status
 
