@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use switchpad_core::calibration::{Axis, Motion, Stick};
+use switchpad_core::calibration::{Axis, Stick};
 use switchpad_core::command::{Sender, usb};
 use switchpad_core::report::*;
 use switchpad_core::rumble::Rumble;
@@ -96,26 +96,6 @@ fn unusable_calibration_is_rejected() {
     assert_eq!(Stick::parse_left(&[0xFF; 9]), None);
     assert_eq!(Stick::parse_right(&[0; 9]), None);
     assert_eq!(Stick::parse_left(&[1; 8]), None);
-    assert_eq!(Motion::parse(&[0xFF; 24]), None);
-    assert_eq!(Motion::parse(&[0; 23]), None);
-}
-
-#[test]
-fn motion_units() {
-    let raw = RawMotion { accel: [4096, -4096, 0], gyro: [14247, -100, i16::MIN] };
-    let s = Motion::DEFAULT.apply(&raw);
-    assert_eq!(s.accel, [4096, -4096, 0]);
-    assert_eq!(s.gyro, [14_247_000, -100_000, -32_768_000]);
-
-    let mut b = [0; 24];
-    for i in 0..3 {
-        b[6 + i * 2..][..2].copy_from_slice(&16384i16.to_le_bytes());
-        b[12 + i * 2..][..2].copy_from_slice(&(-10i16).to_le_bytes());
-        b[18 + i * 2..][..2].copy_from_slice(&13371i16.to_le_bytes());
-    }
-    let s = Motion::parse(&b).unwrap().apply(&RawMotion { accel: [0; 3], gyro: [-10, 990, 0] });
-    // The offset is the resting value: 1000 * 1000 * 13371 / 13381.
-    assert_eq!(s.gyro, [0, 999_252, 9_992]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! Start-up sequence as a state machine: the caller sends the packets, feeds
 //! back reports and reports timeouts.
 
-use crate::calibration::{MAGIC, MOTION_LEN, Motion, STICK_LEN, Stick};
+use crate::calibration::{MAGIC, STICK_LEN, Stick};
 use crate::command::{Packet, Sender, sub, usb};
 use crate::report::{Report, parse};
 
@@ -10,8 +10,6 @@ const LEFT_USER_MAGIC: u32 = 0x8010;
 const RIGHT_USER_MAGIC: u32 = 0x801B;
 const LEFT_FACTORY: u32 = 0x603D;
 const RIGHT_FACTORY: u32 = 0x6046;
-const MOTION_USER_MAGIC: u32 = 0x8026;
-const MOTION_FACTORY: u32 = 0x6020;
 
 /// Third-party controllers whose flash layout may differ.
 const TYPE_LICENSED_PRO: u8 = 0x06;
@@ -30,8 +28,6 @@ enum Step {
     LeftStick { user: bool },
     RightMagic,
     RightStick { user: bool },
-    MotionMagic,
-    Motion { user: bool },
     EnableMotion,
     ReportMode,
     EnableVibration,
@@ -45,7 +41,6 @@ pub struct Setup {
     pub mac: [u8; 6],
     pub left: Stick,
     pub right: Stick,
-    pub motion: Motion,
     pub has_motion: bool,
     pub has_vibration: bool,
 }
@@ -79,7 +74,6 @@ impl Init {
                 mac: [0; 6],
                 left: Stick::DEFAULT,
                 right: Stick::DEFAULT,
-                motion: Motion::DEFAULT,
                 has_motion: false,
                 has_vibration: false,
             },
@@ -105,10 +99,8 @@ impl Init {
         Some(match self.step {
             Step::LeftMagic => (LEFT_USER_MAGIC, 2),
             Step::RightMagic => (RIGHT_USER_MAGIC, 2),
-            Step::MotionMagic => (MOTION_USER_MAGIC, 2),
             Step::LeftStick { user } => (pick(user, LEFT_USER_MAGIC, LEFT_FACTORY), STICK_LEN),
             Step::RightStick { user } => (pick(user, RIGHT_USER_MAGIC, RIGHT_FACTORY), STICK_LEN),
-            Step::Motion { user } => (pick(user, MOTION_USER_MAGIC, MOTION_FACTORY), MOTION_LEN),
             _ => return None,
         })
     }
@@ -143,7 +135,11 @@ impl Init {
                 (Step::DeviceInfo, sub::DEVICE_INFO) => {
                     self.setup.controller_type = r.data[2];
                     self.setup.mac.copy_from_slice(&r.data[4..10]);
-                    if r.data[2] == TYPE_LICENSED_PRO { Step::MotionMagic } else { Step::LeftMagic }
+                    if r.data[2] == TYPE_LICENSED_PRO {
+                        Step::EnableMotion
+                    } else {
+                        Step::LeftMagic
+                    }
                 }
                 (Step::EnableMotion, sub::ENABLE_MOTION) => {
                     self.setup.has_motion = true;
@@ -175,17 +171,12 @@ impl Init {
         match self.step {
             Step::LeftMagic => Step::LeftStick { user: data == MAGIC },
             Step::RightMagic => Step::RightStick { user: data == MAGIC },
-            Step::MotionMagic => Step::Motion { user: data == MAGIC },
             Step::LeftStick { .. } => {
                 self.setup.left = Stick::parse_left(data).unwrap_or(Stick::DEFAULT);
                 Step::RightMagic
             }
             Step::RightStick { .. } => {
                 self.setup.right = Stick::parse_right(data).unwrap_or(Stick::DEFAULT);
-                Step::MotionMagic
-            }
-            Step::Motion { .. } => {
-                self.setup.motion = Motion::parse(data).unwrap_or(Motion::DEFAULT);
                 Step::EnableMotion
             }
             other => other,
@@ -209,10 +200,8 @@ impl Init {
             Step::HandshakeAgain => Step::StartStream,
             Step::LeftMagic => Step::LeftStick { user: false },
             Step::RightMagic => Step::RightStick { user: false },
-            Step::MotionMagic => Step::Motion { user: false },
             Step::LeftStick { .. } => Step::RightMagic,
-            Step::RightStick { .. } => Step::MotionMagic,
-            Step::Motion { .. } => Step::EnableMotion,
+            Step::RightStick { .. } => Step::EnableMotion,
             // Differs from Linux: buttons are useful without motion or rumble.
             Step::EnableMotion => Step::ReportMode,
             Step::EnableVibration | Step::Done => Step::Done,

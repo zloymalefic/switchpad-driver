@@ -105,7 +105,7 @@ fn stick(b: &[u8]) -> RawStick {
     RawStick { x, y }
 }
 
-pub(crate) fn vec3(b: &[u8]) -> [i16; 3] {
+fn vec3(b: &[u8]) -> [i16; 3] {
     [0, 2, 4].map(|i| i16::from_le_bytes([b[i], b[i + 1]]))
 }
 

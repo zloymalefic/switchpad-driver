@@ -1,12 +1,8 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # For the test build (build.ps1 -SelfTest). Presses Home and the D-pad itself and counts
 # how many screen pixels changed after each press. Never presses A.
-param(
-    # 0 as released, 1 continuous reports, 2 answers to state requests, 4 Xbox controller IDs. They add up.
-    [int[]]$Variants = @(0, 1, 2, 4, 7),
-    # Only check the connection, send nothing.
-    [switch]$Check
-)
+# -Check: only check the connection, send nothing.
+param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -73,8 +69,7 @@ $path = '\\?\' + ($id -replace '\\', '#') + '#{4d1e55b2-f16f-11cf-88cb-001111000
 "$([Pad]::Describe($path)); XInput: $([Pad]::Ids())"
 if ($Check) { return }
 
-function Write-Line($t) { "$(Get-Date -Format HH:mm:ss.fff) $t" }
-function Send-Button([int[]]$b, [int]$ms = 120) { [Pad]::Send($path, [byte[]](@(1) + $b + @(($ms -band 255), ($ms -shr 8)))) }
+function Send-Button([int[]]$b, [int]$ms = 120) { [Pad]::Send($path, [byte[]]($b + @(($ms -band 255), ($ms -shr 8)))) }
 $home1 = 0, 0x10, 0; $down = 0, 0, 1; $right = 0, 0, 4
 function Test-Open { [Windows.Gaming.UI.GameBar]::IsInputRedirected }
 function Wait-Open([bool]$want) { $end = (Get-Date).AddSeconds(4); while ((Test-Open) -ne $want -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 50 }; (Test-Open) -eq $want }
@@ -84,33 +79,21 @@ function Get-Shot {
     $b = [Drawing.Bitmap]::new($area.Width, $area.Height); $g = [Drawing.Graphics]::FromImage($b)
     $g.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size); $g.Dispose(); $b
 }
-$result = @()
-try {
-    foreach ($v in $Variants) {
-        if (Test-Open) { throw 'Game Bar is already open.' }
-        [Pad]::Send($path, [byte[]](2, $v))
-        Start-Sleep -Seconds 4
-        Write-Line "variant $v, XInput: $([Pad]::Ids())"
-        # The driver answers: a press outside Game Bar must show up in XInput.
-        Send-Button $right 300; Start-Sleep -Milliseconds 120
-        $seen = [Pad]::Buttons() -band 8; Start-Sleep -Milliseconds 500
-        Send-Button $home1
-        $opened = Wait-Open $true; Start-Sleep -Milliseconds 1200
-        $closed = $null; $noise = 0; $changes = @()
-        if ($opened) {
-            $old = Get-Shot; Start-Sleep -Milliseconds 600; $new = Get-Shot
-            $noise = [Pad]::Diff($old, $new); $old.Dispose(); $old = $new
-            foreach ($b in $right, $right, $right, $down, $down) {
-                Send-Button $b; Start-Sleep -Milliseconds 600; $new = Get-Shot
-                $changes += [Pad]::Diff($old, $new); $old.Dispose(); $old = $new
-            }
-            $old.Dispose()
-            Send-Button $home1; $closed = Wait-Open $false; Start-Sleep -Milliseconds 500
-        }
-        $result += [pscustomobject]@{ Variant = $v; XInput = [bool]$seen; Opened = $opened; Noise = $noise; Changes = ($changes -join " "); Closed = $closed }
-        if ($opened -and -not $closed) { throw 'Game Bar did not close.' }
+if (Test-Open) { throw 'Game Bar is already open.' }
+# The driver answers: a press outside Game Bar must show up in XInput.
+Send-Button $right 300; Start-Sleep -Milliseconds 120
+$seen = [Pad]::Buttons() -band 8; Start-Sleep -Milliseconds 500
+Send-Button $home1
+$opened = Wait-Open $true; Start-Sleep -Milliseconds 1200
+$closed = $null; $noise = 0; $changes = @()
+if ($opened) {
+    $old = Get-Shot; Start-Sleep -Milliseconds 600; $new = Get-Shot
+    $noise = [Pad]::Diff($old, $new); $old.Dispose(); $old = $new
+    foreach ($b in $right, $right, $right, $down, $down) {
+        Send-Button $b; Start-Sleep -Milliseconds 600; $new = Get-Shot
+        $changes += [Pad]::Diff($old, $new); $old.Dispose(); $old = $new
     }
-} finally {
-    [Pad]::Send($path, [byte[]](2, 0))
-    $result | Format-Table -AutoSize | Out-String
+    $old.Dispose()
+    Send-Button $home1; $closed = Wait-Open $false
 }
+[pscustomobject]@{ XInput = [bool]$seen; Opened = $opened; Noise = $noise; Changes = ($changes -join ' '); Closed = $closed } | Format-Table -AutoSize

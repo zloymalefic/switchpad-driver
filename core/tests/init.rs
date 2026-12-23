@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use switchpad_core::calibration::{Axis, Motion, Stick};
+use switchpad_core::calibration::{Axis, Stick};
 use switchpad_core::command::Sender;
 use switchpad_core::init::{Action, Init, Setup};
 
@@ -78,10 +78,10 @@ fn genuine_controller() {
     let s = setup.unwrap();
     assert_eq!((s.controller_type, s.mac), (3, [1, 2, 3, 4, 5, 6]));
     assert_eq!(s.left.x, Axis { min: 500, center: 2000, max: 3500 });
-    assert_eq!((s.right, s.motion), (Stick::DEFAULT, Motion::DEFAULT)); // erased flash
+    assert_eq!(s.right, Stick::DEFAULT); // erased flash
     assert!(s.has_motion && s.has_vibration);
     assert_eq!(sent[..4], [[0x80, 2], [0x80, 3], [0x80, 2], [0x80, 4]]);
-    assert_eq!(sent.len(), 14);
+    assert_eq!(sent.len(), 12);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn licensed_controller_skips_stick_flash() {
     f.kind = 6;
     let (setup, sent) = f.run();
     assert_eq!(setup.unwrap().left, Stick::DEFAULT);
-    assert_eq!(sent.len(), 10);
+    assert_eq!(sent.len(), 8);
 }
 
 #[test]
