@@ -70,18 +70,25 @@ UmdfMethodNeitherAction   = Copy
 UmdfFsContextUsePolicy    = CanUseFsContext2
 UmdfHostProcessSharing    = ProcessSharingEnabled
 
-; The virtual gamepad. xinputhid.sys above it is part of Windows.
+; The virtual gamepad. xinputhid.sys above it is part of Windows, but on a PC that
+; never had an Xbox gamepad it is only in the driver store. GIP_Hid of Microsoft's
+; own INF copies it. It also sets DevicePropertyFlags, so Pad.Settings comes last.
 [Pad.NT]
 CopyFiles = CopyDll
-AddReg    = XInputSettings
-Include   = MsHidUmdf.inf, WUDFRD.inf
-Needs     = MsHidUmdf.NT, WUDFRD_LowerFilter.NT
+Include   = MsHidUmdf.inf, WUDFRD.inf, xinputhid.inf
+Needs     = MsHidUmdf.NT, WUDFRD_LowerFilter.NT, GIP_Hid, Pad.Settings
+
+[Pad.Settings]
+AddReg = XInputSettings
 
 [Pad.NT.HW]
 Include = MsHidUmdf.inf, WUDFRD.inf
 Needs   = MsHidUmdf.NT.HW, WUDFRD_LowerFilter.NT.HW
 AddReg  = Group, XInputFilter
 
+; Not GIP_Hid.Services: even when it comes before MsHidUmdf, the device ends up
+; without a function driver. So the service is described here, which
+; `infverif /h` does not accept.
 [Pad.NT.Services]
 Include    = MsHidUmdf.inf, WUDFRD.inf
 Needs      = MsHidUmdf.NT.Services, WUDFRD_LowerFilter.NT.Services
