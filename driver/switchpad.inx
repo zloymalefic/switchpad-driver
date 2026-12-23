@@ -9,7 +9,10 @@ DriverVer   = ; set by stampinf
 PnpLockdown = 1
 
 [DestinationDirs]
-DefaultDestDir = 13
+; The default has to be 12: it also applies to the section of xinputhid.inf that is
+; included below, and with 13 Windows does not copy that file.
+DefaultDestDir = 12
+CopyDll        = 13
 
 [SourceDisksNames]
 1 = %Disk%
@@ -126,7 +129,14 @@ ServiceType    = 1
 StartType      = 3
 ErrorControl   = 1
 ServiceBinary  = %12%\xinputhid.sys
+AddReg         = XInputServiceSettings
 LoadOrderGroup = Base
+
+; As in xinputhid.inf. Without these values in its service key the driver does not
+; start; a PC that once had an Xbox gamepad may have them already.
+[XInputServiceSettings]
+HKR,,DevicePropertyFlags,0x00010001,0xE
+HKR,,ConfigFlags,0x00010001,1
 
 [Umdf]
 UmdfLibraryVersion = $UMDFVERSION$
