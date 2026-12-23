@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Stick and motion sensor calibration stored in the controller's flash.
+//! Stick calibration stored in the controller's flash.
 
-use crate::report::{RawMotion, RawStick, unpack12, vec3};
+use crate::report::{RawStick, unpack12};
 
 pub const STICK_LEN: u8 = 9;
-pub const MOTION_LEN: u8 = 24;
 pub const MAGIC: [u8; 2] = [0xB2, 0xA1];
 
 const STICK_MAX: i32 = 32767;
@@ -71,66 +70,4 @@ impl Stick {
 fn triples(b: &[u8]) -> Option<[(u16, u16); 3]> {
     let b = b.get(..usize::from(STICK_LEN))?;
     Some([0, 3, 6].map(|i| unpack12([b[i], b[i + 1], b[i + 2]])))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Motion {
-    pub accel_offset: [i16; 3],
-    pub accel_scale: [i16; 3],
-    pub gyro_offset: [i16; 3],
-    pub gyro_scale: [i16; 3],
-}
-
-/// Calibrated sample. Axes follow the right-hand rule: X points to the
-/// triggers, Y to the left, Z out of the buttons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MotionSample {
-    /// 4096 units per g.
-    pub accel: [i32; 3],
-    /// 14247 units per degree per second.
-    pub gyro: [i32; 3],
-}
-
-impl Motion {
-    pub const DEFAULT: Self = Self {
-        accel_offset: [0; 3],
-        accel_scale: [16384; 3],
-        gyro_offset: [0; 3],
-        gyro_scale: [13371; 3],
-    };
-
-    /// Differs from Linux: a zero divisor means the data is unusable, so the
-    /// caller falls back to the defaults instead of dividing by one.
-    pub fn parse(b: &[u8]) -> Option<Self> {
-        let b = b.get(..usize::from(MOTION_LEN))?;
-        let cal = Self {
-            accel_offset: vec3(b),
-            accel_scale: vec3(&b[6..]),
-            gyro_offset: vec3(&b[12..]),
-            gyro_scale: vec3(&b[18..]),
-        };
-        let usable = (0..3).all(|i| {
-            cal.accel_scale[i] != cal.accel_offset[i] && cal.gyro_scale[i] != cal.gyro_offset[i]
-        });
-        usable.then_some(cal)
-    }
-
-    pub fn apply(&self, raw: &RawMotion) -> MotionSample {
-        let mut out = MotionSample { accel: [0; 3], gyro: [0; 3] };
-        for i in 0..3 {
-            // As in Linux, the accelerometer offset only affects the divisor.
-            out.accel[i] = scale(raw.accel[i].into(), self.accel_scale[i], self.accel_offset[i]);
-            let gyro = i64::from(raw.gyro[i]) - i64::from(self.gyro_offset[i]);
-            out.gyro[i] = scale(gyro * 1000, self.gyro_scale[i], self.gyro_offset[i]);
-        }
-        out
-    }
-}
-
-fn scale(value: i64, scale: i16, offset: i16) -> i32 {
-    let divisor = match i64::from(scale) - i64::from(offset) {
-        0 => 1,
-        d => d,
-    };
-    (value * i64::from(scale) / divisor).clamp(i32::MIN.into(), i32::MAX.into()) as i32
 }

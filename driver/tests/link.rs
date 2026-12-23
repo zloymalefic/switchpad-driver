@@ -15,7 +15,6 @@ mod pad {
         pub fn publish(&self, state: Gamepad) {
             self.0.lock().unwrap().push(state);
         }
-        pub fn restart(&self) {}
         pub fn last(&self) -> Gamepad {
             *self.0.lock().unwrap().last().expect("nothing published")
         }

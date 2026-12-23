@@ -99,13 +99,6 @@ impl Link {
             usb.rumble(strong, weak);
         }
     }
-
-    #[cfg(feature = "selftest")]
-    pub fn restart_pad(&self) {
-        if let Some(pad) = &lock(&self.0).pad {
-            pad.restart();
-        }
-    }
 }
 
 impl Ends {

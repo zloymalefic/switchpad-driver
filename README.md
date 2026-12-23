@@ -47,7 +47,13 @@ Buttons follow their **labels**, as on a Switch. Linux maps them by position ins
 | Home | Xbox button |
 | Capture | not available in XInput |
 
-To map by position, replace `Layout::Label` with `Layout::Position` in `driver/src/usb.rs` and build again.
+To map by position, as on an Xbox gamepad, run this as administrator and reconnect the controller:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\layout.ps1 Position
+```
+
+`Label` instead of `Position` brings the labels back. An update keeps the choice.
 
 ## Install
 
@@ -77,6 +83,7 @@ Places that differ from Linux on purpose are marked "Differs from Linux" in the 
 
 ## Known limitations
 
+- A game that reads both XInput and the controller itself may react to every press twice. SwitchPad does not hide the original controller, because Steam and SDL games would then lose its gyro.
 - The two devices of a controller must run in the same process. If the driver keeps crashing, Windows may move them apart, and the virtual gamepad then stays silent.
 - The virtual gamepad uses the hardware ID `VID_1209&PID_0001`, which [pid.codes](https://pid.codes/1209/0001/) reserves for private testing. It must be replaced before anyone distributes a built driver.
 - The package does not pass `infverif /h`, which Microsoft signing requires, because the INF refers to `xinputhid`.
@@ -87,6 +94,8 @@ Places that differ from Linux on purpose are marked "Differs from Linux" in the 
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```
+
+The Rust version is pinned in `rust-toolchain.toml`. GitHub runs the same checks and builds the package for every pull request.
 
 `build.ps1 -SelfTest` followed by `selftest.ps1` checks Game Bar without touching the controller. Such a build lets any program press buttons, so do not keep it installed.
 

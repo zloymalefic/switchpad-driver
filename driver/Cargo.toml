@@ -3,6 +3,7 @@ name = "switchpad"
 description = "UMDF driver for the Switch Pro Controller"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -25,3 +26,6 @@ wdk-sys = { version = "0.5.2", features = ["hid", "usb"] }
 
 [build-dependencies]
 wdk-build = "0.6.0"
+
+[lints]
+workspace = true

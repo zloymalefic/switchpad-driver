@@ -37,7 +37,7 @@ The script asks for each button in turn and shows what Windows received. `check.
 
 ## Update
 
-Repeat all the steps. `install.ps1` removes the previous version itself.
+Repeat all the steps. `install.ps1` replaces the previous version itself and puts it back if the installation fails.
 
 ## Remove
 
