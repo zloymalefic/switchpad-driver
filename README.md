@@ -16,7 +16,7 @@ Windows has no XInput support for this controller, so Game Bar, the Xbox app and
 | Connection | its own 2.4 GHz USB adapter ("8BitDo UM 2 Receiver") |
 | What Windows sees | `USB\VID_057E&PID_2009`, "Pro Controller" |
 | PC | one, Windows 11 Pro x64 |
-| Checked | every button, both sticks, D-pad and triggers, Home, Game Bar, Hogwarts Legacy without Steam Input |
+| Checked | every button, both sticks, D-pad and triggers, rumble through XInput, Home, Game Bar, Hogwarts Legacy without Steam Input |
 
 "Ultimate 2" is 8BitDo's name for the model. It has nothing to do with the Nintendo Switch 2, whose controllers are not supported.
 
@@ -30,7 +30,7 @@ Windows has no XInput support for this controller, so Game Bar, the Xbox app and
 | Home button, Game Bar, on-screen keyboard | works |
 | Games without Steam Input | works (Hogwarts Legacy) |
 | Gyro and rumble in SDL games | the game detects them, not yet confirmed in play |
-| Rumble through XInput | implemented, not confirmed |
+| Rumble through XInput | works |
 | Several controllers at once | implemented, not tested |
 | Game Bar while Steam is running | not tested |
 | Bluetooth connection to the PC, Joy-Cons, Switch 2 controllers | not supported |
