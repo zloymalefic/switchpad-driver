@@ -7,13 +7,10 @@ use std::{
 };
 
 use switchpad_core::{
-    calibration::Stick,
-    command::{Packet, Sender},
-    guard::Guard,
-    init::{Action, Init},
-    report::{Report, parse},
+    command::Packet,
     rumble::Rumble,
-    xinput::{Layout, convert},
+    session::{self, Notice, Output, Session},
+    xinput::Layout,
 };
 use wdk_sys::{
     _POOL_TYPE, _WDF_IO_TARGET_SENT_IO_ACTION, _WDF_MEMORY_DESCRIPTOR_TYPE, _WDF_USB_PIPE_TYPE,
@@ -35,10 +32,9 @@ use crate::{
 context_type!(USB, c"SwitchPadUsb");
 
 const PACKET_LEN: usize = 64;
-/// Like Linux: vibration fades unless it is repeated.
-const RUMBLE_PERIOD_MS: u64 = 50;
-const RUMBLE_STOP_REPEATS: u8 = 5;
-const INIT_RETRY_MS: u64 = 2000;
+/// Labels, so that A confirms as on a Switch. Programs that read the controller
+/// itself have a layout setting of their own.
+const LAYOUT: Layout = Layout::Label;
 
 struct Hardware {
     input: WDFUSBPIPE,
@@ -54,14 +50,10 @@ unsafe impl Sync for Hardware {}
 
 #[derive(Default)]
 struct State {
-    guard: Guard,
-    sender: Sender,
-    init: Option<Init>,
-    /// When the current start-up step, or the pause before a retry, is over.
-    deadline: Option<u64>,
-    rumble: Rumble,
-    rumble_repeats: u8,
-    rumble_sent: u64,
+    /// Present while the controller is powered.
+    session: Option<Session>,
+    /// When the timer fires next.
+    armed: Option<u64>,
 }
 
 pub struct Usb {
@@ -84,110 +76,69 @@ impl Usb {
 
     fn start(&self) {
         let mut s = lock(&self.state);
-        *s = State::default();
-        self.begin_init(&mut s);
+        let now = self.now();
+        s.session = Some(Session::start(LAYOUT, now, &mut |p| self.send(p)));
+        self.arm(&mut s, now);
     }
 
-    fn begin_init(&self, s: &mut State) {
-        let (init, action) = Init::start(&mut s.sender);
-        s.init = Some(init);
-        self.act(s, action);
+    /// Returns after a running timer callback has finished.
+    fn stop(&self) {
+        *lock(&self.state) = State::default();
+        let _ = call!(WdfTimerStop, self.timer, 1);
     }
 
-    fn act(&self, s: &mut State, action: Action) {
-        let wait = match action {
-            Action::Send { packet, timeout_ms } => {
-                self.send(&packet);
-                Some(timeout_ms.into())
-            }
-            Action::Done => {
-                wdf::log("controller is ready");
-                None
-            }
-            Action::Failed => {
-                wdf::log("controller does not answer, will retry");
-                s.init = None;
-                Some(INIT_RETRY_MS)
-            }
-        };
-        s.deadline = wait.map(|ms| self.now() + ms);
-        if let Some(ms) = wait {
+    /// Makes sure that the timer fires in time. It may fire too early, which saves
+    /// setting it again for every report.
+    fn arm(&self, s: &mut State, now: u64) {
+        let Some(wake) = s.session.as_ref().map(Session::next_wake) else { return };
+        if s.armed.is_none_or(|t| wake < t) {
+            s.armed = Some(wake);
             // Relative time in units of 100 ns.
-            let _ = call!(WdfTimerStart, self.timer, -(ms as i64) * 10_000);
+            let ms = wake.saturating_sub(now).max(1) as i64;
+            let _ = call!(WdfTimerStart, self.timer, -ms * 10_000);
+        }
+    }
+
+    /// Hands an event to the session and passes on the result.
+    fn event(&self, event: impl FnOnce(&mut Session, u64, session::Send) -> Output) {
+        let out = {
+            let mut s = lock(&self.state);
+            let now = self.now();
+            let Some(session) = &mut s.session else { return };
+            let out = event(session, now, &mut |p| self.send(p));
+            self.arm(&mut s, now);
+            out
+        };
+        if let Some(notice) = out.notice {
+            wdf::log(match notice {
+                Notice::Ready => "controller is ready",
+                Notice::NoAnswer => "controller does not answer, will retry",
+                Notice::Silent => "controller fell silent, starting it again",
+            });
+        }
+        // Not under the lock: `rumble` is called with the link locked.
+        if let Some(gamepad) = out.gamepad {
+            self.link.publish(self, gamepad);
         }
     }
 
     fn on_timer(&self) {
-        let mut s = lock(&self.state);
-        let Some(deadline) = s.deadline else { return };
-        let left = deadline.saturating_sub(self.now());
-        if left > 0 {
-            // The step this timer was started for is already over.
-            let _ = call!(WdfTimerStart, self.timer, -(left as i64) * 10_000);
-            return;
-        }
-        match s.init.take() {
-            Some(mut init) => {
-                let action = init.on_timeout(&mut s.sender);
-                s.init = Some(init);
-                self.act(&mut s, action);
-            }
-            None => self.begin_init(&mut s),
-        }
+        lock(&self.state).armed = None;
+        self.event(|session, now, send| session.on_timer(now, send));
     }
 
     fn on_input(&self, report: &[u8]) {
-        let now = self.now();
-        let pad = {
-            let mut s = lock(&self.state);
-            s.guard.on_input(report, now);
-            if s.deadline.is_some()
-                && let Some(mut init) = s.init.take()
-            {
-                let action = init.on_report(report, &mut s.sender);
-                s.init = Some(init);
-                if let Some(action) = action {
-                    self.act(&mut s, action);
-                }
-            }
-            if s.rumble_repeats > 0 && now - s.rumble_sent >= RUMBLE_PERIOD_MS {
-                self.send_rumble(&mut s, now);
-            }
-            match parse(report) {
-                Some(Report::State(state)) => {
-                    let (left, right) =
-                        s.init.as_ref().map_or((Stick::DEFAULT, Stick::DEFAULT), |i| {
-                            (i.setup().left, i.setup().right)
-                        });
-                    // Labels, so that A confirms as on a Switch. Programs that read the
-                    // controller itself have a layout setting of their own.
-                    Some(convert(&state, &left, &right, Layout::Label))
-                }
-                _ => None,
-            }
-        };
+        self.event(|session, now, send| session.on_input(report, now, send));
         self.reports.push(report);
-        if let Some(pad) = pad {
-            self.link.publish(self, pad);
-        }
     }
 
     pub fn rumble(&self, strong: u16, weak: u16) {
         let mut s = lock(&self.state);
-        s.rumble = Rumble::new(strong, weak);
-        s.rumble_repeats = RUMBLE_STOP_REPEATS;
         let now = self.now();
-        self.send_rumble(&mut s, now);
-    }
-
-    fn send_rumble(&self, s: &mut State, now: u64) {
-        let rumble = s.rumble;
-        if rumble == Rumble::default() {
-            s.rumble_repeats -= 1;
+        if let Some(session) = &mut s.session {
+            session.rumble(Rumble::new(strong, weak), now, &mut |p| self.send(p));
+            self.arm(&mut s, now);
         }
-        s.rumble_sent = now;
-        let packet = s.sender.rumble(rumble);
-        self.send(&packet);
     }
 
     fn send(&self, packet: &Packet) {
@@ -262,8 +213,15 @@ impl hid::Device for Usb {
         if crate::selftest::command(&report, &self.link) {
             return hid::complete_write(request, report.len());
         }
-        let now = self.now();
-        if !lock(&self.state).guard.filter_output(&mut report, now) {
+        let forward = {
+            let mut s = lock(&self.state);
+            let now = self.now();
+            let Some(session) = &mut s.session else {
+                return complete(request, STATUS_DEVICE_NOT_READY);
+            };
+            session.filter_output(&mut report, now)
+        };
+        if !forward {
             return hid::complete_write(request, report.len());
         }
         call!(WdfRequestSetInformation, request, report.len() as u64);
@@ -500,8 +458,7 @@ unsafe extern "C" fn d0_exit(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> NT
     let Some(usb) = usb_of(device) else { return STATUS_SUCCESS };
     // From here on, reports no longer reach the gamepad and rumble does not come in.
     usb.link.disconnect_usb(&usb);
-    lock(&usb.state).deadline = None;
-    let _ = call!(WdfTimerStop, usb.timer, 1);
+    usb.stop();
     if let Some(hw) = usb.hardware.get() {
         for pipe in [hw.input, hw.output] {
             let target = target_of(pipe);

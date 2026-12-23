@@ -19,4 +19,5 @@ pub mod init;
 pub mod report;
 pub mod rumble;
 mod rumble_tables;
+pub mod session;
 pub mod xinput;
