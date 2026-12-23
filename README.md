@@ -17,6 +17,7 @@ Windows has no XInput support for this controller, so Game Bar, the Xbox app and
 | Games without Steam Input | works (Hogwarts Legacy) |
 | Gyro and rumble in SDL games | the game detects them, not yet confirmed in play |
 | Rumble through XInput | implemented, not confirmed |
+| Several controllers at once | implemented, not tested |
 | Game Bar while Steam is running | not tested |
 | Bluetooth connection to the PC, Joy-Cons, Switch 2 controllers | not supported |
 
@@ -42,7 +43,7 @@ See the [installation guide](docs/INSTALL.md): what to install, how to build, in
 
 ## How it works
 
-One DLL serves two devices in one user-mode (UMDF) process. It has no kernel code of its own.
+One DLL serves two devices per controller in one user-mode (UMDF) process. It has no kernel code of its own. Each virtual gamepad finds its controller as its parent in the device tree, so several controllers do not mix.
 
 | Device | Stack, top to bottom | Used by |
 |---|---|---|
@@ -62,13 +63,14 @@ Places that differ from Linux on purpose are marked "Differs from Linux" in the 
 
 ## Known limitations
 
+- The two devices of a controller must run in the same process. If the driver keeps crashing, Windows may move them apart, and the virtual gamepad then stays silent.
 - The virtual gamepad uses the hardware ID `VID_1209&PID_0001`, which [pid.codes](https://pid.codes/1209/0001/) reserves for private testing. It must be replaced before anyone distributes a built driver.
 - The package does not pass `infverif /h`, which Microsoft signing requires, because the INF refers to `xinputhid`.
 
 ## Development
 
 ```powershell
-cargo test -p switchpad-core
+cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 

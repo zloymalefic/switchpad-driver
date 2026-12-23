@@ -100,7 +100,7 @@ UmdfMethodNeitherAction   = Copy
 UmdfFsContextUsePolicy    = CanUseFsContext2
 UmdfHostProcessSharing    = ProcessSharingEnabled
 
-; Both devices share one host process, see link.rs.
+; All devices share one host process, see link.rs.
 [Group]
 HKR,,"DeviceGroupId",,"SwitchPad"
 

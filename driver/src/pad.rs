@@ -5,13 +5,13 @@ use std::sync::{Arc, Mutex};
 
 use switchpad_core::xinput::{Gamepad, HID_REPORT_LEN, guide_report, hid_report, parse_rumble};
 use wdk_sys::{
-    NTSTATUS, STATUS_SUCCESS, WDF_POWER_DEVICE_STATE, WDFDEVICE, WDFDEVICE_INIT, WDFOBJECT,
-    WDFQUEUE, WDFREQUEST,
+    NTSTATUS, STATUS_DEVICE_NOT_READY, STATUS_SUCCESS, WDF_POWER_DEVICE_STATE, WDFDEVICE,
+    WDFDEVICE_INIT, WDFOBJECT, WDFQUEUE, WDFREQUEST,
 };
 
 use crate::{
     hid::{self, Reports, Strings},
-    link::{self, lock},
+    link::{Link, lock},
     wdf::{self, call, context_type},
 };
 
@@ -58,6 +58,7 @@ const DESCRIPTOR: &[u8] = &[
 pub struct Pad {
     #[cfg(feature = "selftest")]
     device: WDFDEVICE,
+    link: Arc<Link>,
     reports: Reports,
     strings: Strings,
     last: Mutex<Option<([u8; HID_REPORT_LEN], [u8; 2])>>,
@@ -133,7 +134,7 @@ impl hid::Device for Pad {
     }
     fn write(&self, request: WDFREQUEST, report: Vec<u8>) {
         if let Some((strong, weak)) = parse_rumble(&report) {
-            link::rumble(strong, weak);
+            self.link.rumble(strong, weak);
         }
         hid::complete_write(request, report.len());
     }
@@ -142,14 +143,17 @@ impl hid::Device for Pad {
 pub fn add(init: &mut *mut WDFDEVICE_INIT) -> Result<(), NTSTATUS> {
     let device =
         wdf::create_device(init, &PAD, Some(cleanup), None, Some(d0_entry), Some(d0_exit))?;
+    let controller = wdf::device_id(device, &wdf::PARENT)?;
     let pad = Arc::new(Pad {
         #[cfg(feature = "selftest")]
         device,
+        link: Link::of(&controller),
         reports: Reports::new(device, 16)?,
         strings: Strings {
             manufacturer: "SwitchPad".into(),
             product: "Switch Pro Controller (XInput)".into(),
-            serial: "SwitchPad-1".into(),
+            // The last part of the ID differs between connected controllers.
+            serial: controller.rsplit('\\').next().unwrap_or_default().into(),
         },
         last: Mutex::new(None),
     });
@@ -165,13 +169,19 @@ unsafe extern "C" fn control(queue: WDFQUEUE, request: WDFREQUEST, _: usize, _: 
 }
 
 unsafe extern "C" fn d0_entry(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> NTSTATUS {
-    link::set_pad(wdf::context::<Pad>(device.cast(), &PAD));
+    let Some(pad) = wdf::context::<Pad>(device.cast(), &PAD) else {
+        return STATUS_DEVICE_NOT_READY;
+    };
+    if !pad.link.connect_pad(pad.clone()) {
+        // The controller starts first, so it is probably in another host process.
+        wdf::log("the gamepad has no controller");
+    }
     STATUS_SUCCESS
 }
 
 unsafe extern "C" fn d0_exit(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> NTSTATUS {
-    link::set_pad(None);
     if let Some(pad) = wdf::context::<Pad>(device.cast(), &PAD) {
+        pad.link.disconnect_pad(&pad);
         pad.reports.clear();
         *lock(&pad.last) = None;
     }

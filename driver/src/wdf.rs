@@ -4,8 +4,9 @@
 use std::{ffi::CString, sync::Arc};
 
 use wdk_sys::{
-    _WDF_EXECUTION_LEVEL, _WDF_SYNCHRONIZATION_SCOPE, NTSTATUS, PFN_WDF_DEVICE_D0_ENTRY,
-    PFN_WDF_DEVICE_D0_EXIT, PFN_WDF_DEVICE_PREPARE_HARDWARE, PFN_WDF_OBJECT_CONTEXT_CLEANUP, PVOID,
+    _WDF_EXECUTION_LEVEL, _WDF_SYNCHRONIZATION_SCOPE, DEVPROP_TYPE_STRING, DEVPROPKEY, GUID,
+    NTSTATUS, PFN_WDF_DEVICE_D0_ENTRY, PFN_WDF_DEVICE_D0_EXIT, PFN_WDF_DEVICE_PREPARE_HARDWARE,
+    PFN_WDF_OBJECT_CONTEXT_CLEANUP, PVOID, STATUS_OBJECT_TYPE_MISMATCH, WDF_DEVICE_PROPERTY_DATA,
     WDF_OBJECT_ATTRIBUTES, WDF_OBJECT_CONTEXT_TYPE_INFO, WDF_PNPPOWER_EVENT_CALLBACKS, WDFDEVICE,
     WDFDEVICE_INIT, WDFOBJECT, WDFREQUEST, windows::OutputDebugStringA,
 };
@@ -90,6 +91,54 @@ pub fn create_device(
     let mut device: WDFDEVICE = std::ptr::null_mut();
     check(call!(WdfDeviceCreate, init, &mut a, &mut device))?;
     Ok(device)
+}
+
+/// `DEVPKEY_Device_InstanceId` in devpkey.h.
+pub const INSTANCE_ID: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID {
+        Data1: 0x78C3_4FC8,
+        Data2: 0x104A,
+        Data3: 0x4ACA,
+        Data4: [0x9E, 0xA4, 0x52, 0x4D, 0x52, 0x99, 0x6E, 0x57],
+    },
+    pid: 256,
+};
+/// `DEVPKEY_Device_Parent` in devpkey.h: the instance ID of the parent.
+pub const PARENT: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID {
+        Data1: 0x4340_A6C5,
+        Data2: 0x93FA,
+        Data3: 0x4706,
+        Data4: [0x97, 0x2C, 0x7B, 0x64, 0x80, 0x08, 0xA5, 0xA7],
+    },
+    pid: 8,
+};
+
+/// Reads a property that holds a device instance ID.
+pub fn device_id(device: WDFDEVICE, key: &DEVPROPKEY) -> Result<String, NTSTATUS> {
+    let mut data = zeroed_with_size!(WDF_DEVICE_PROPERTY_DATA);
+    data.PropertyKey = key;
+    // Windows limits instance IDs to 200 characters (MAX_DEVICE_ID_LEN).
+    let mut buffer = [0u16; 201];
+    let (mut len, mut kind) = (0, 0);
+    let status = call!(
+        WdfDeviceQueryPropertyEx,
+        device,
+        &mut data,
+        size_of_val(&buffer) as u32,
+        buffer.as_mut_ptr().cast(),
+        &mut len,
+        &mut kind
+    );
+    if let Err(status) = check(status) {
+        log(&format!("no device ID, property {}: {status:#x}", key.pid));
+        return Err(status);
+    }
+    if kind != DEVPROP_TYPE_STRING {
+        return Err(STATUS_OBJECT_TYPE_MISMATCH);
+    }
+    let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    Ok(String::from_utf16_lossy(&buffer[..end]))
 }
 
 /// Stores an `Arc` in the context of a framework object. Balance with

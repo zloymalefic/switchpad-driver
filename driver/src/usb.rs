@@ -28,7 +28,7 @@ use wdk_sys::{
 
 use crate::{
     hid::{self, Reports, Strings},
-    link::{self, lock},
+    link::{Link, lock},
     wdf::{self, call, check, complete, context_type, zeroed_with_size},
 };
 
@@ -65,6 +65,7 @@ struct State {
 }
 
 pub struct Usb {
+    link: Arc<Link>,
     timer: WDFTIMER,
     started: Instant,
     reports: Reports,
@@ -167,7 +168,7 @@ impl Usb {
         };
         self.reports.push(report);
         if let Some(pad) = pad {
-            link::publish(pad);
+            self.link.publish(self, pad);
         }
     }
 
@@ -258,7 +259,7 @@ impl hid::Device for Usb {
     }
     fn write(&self, request: WDFREQUEST, mut report: Vec<u8>) {
         #[cfg(feature = "selftest")]
-        if crate::selftest::command(&report) {
+        if crate::selftest::command(&report, &self.link) {
             return hid::complete_write(request, report.len());
         }
         let now = self.now();
@@ -302,6 +303,7 @@ pub fn add(init: &mut *mut WDFDEVICE_INIT) -> Result<(), NTSTATUS> {
     let mut timer: WDFTIMER = std::ptr::null_mut();
     check(call!(WdfTimerCreate, &mut config, &mut attributes, &mut timer))?;
     let usb = Arc::new(Usb {
+        link: Link::of(&wdf::device_id(device, &wdf::INSTANCE_ID)?),
         timer,
         started: Instant::now(),
         reports: Reports::new(device, 32)?,
@@ -489,14 +491,15 @@ unsafe extern "C" fn d0_entry(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> N
     if let Err(status) = check(call!(WdfIoTargetStart, output)) {
         return status;
     }
-    link::set_usb(Some(usb.clone()));
+    usb.link.connect_usb(usb.clone());
     usb.start();
     STATUS_SUCCESS
 }
 
 unsafe extern "C" fn d0_exit(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> NTSTATUS {
     let Some(usb) = usb_of(device) else { return STATUS_SUCCESS };
-    link::set_usb(None);
+    // From here on, reports no longer reach the gamepad and rumble does not come in.
+    usb.link.disconnect_usb(&usb);
     lock(&usb.state).deadline = None;
     let _ = call!(WdfTimerStop, usb.timer, 1);
     if let Some(hw) = usb.hardware.get() {
@@ -505,8 +508,6 @@ unsafe extern "C" fn d0_exit(device: WDFDEVICE, _: WDF_POWER_DEVICE_STATE) -> NT
             call!(WdfIoTargetStop, target, _WDF_IO_TARGET_SENT_IO_ACTION::WdfIoTargetCancelSentIo);
         }
     }
-    // A report may have arrived in between; leave the gamepad released.
-    link::publish(Default::default());
     usb.reports.clear();
     STATUS_SUCCESS
 }

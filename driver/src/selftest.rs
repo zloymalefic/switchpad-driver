@@ -13,7 +13,7 @@ use std::{
 
 use switchpad_core::report::FULL_STATE;
 
-use crate::link::{self, lock};
+use crate::link::{Link, lock};
 
 /// Declared in the controller's descriptor, not used by anybody.
 const REPORT_ID: u8 = 0x82;
@@ -34,7 +34,7 @@ pub fn variant(flag: u8) -> bool {
 }
 
 /// Returns true if the report was a command for this module.
-pub fn command(report: &[u8]) -> bool {
+pub fn command(report: &[u8], link: &Link) -> bool {
     let Some(command) = report.strip_prefix(&[REPORT_ID]).and_then(|r| r.strip_prefix(MAGIC))
     else {
         return false;
@@ -48,7 +48,7 @@ pub fn command(report: &[u8]) -> bool {
             let old = VARIANT.swap(flags, Ordering::Relaxed);
             if (old ^ flags) & XBOX_IDS != 0 {
                 // Windows reads the IDs only when the device starts.
-                link::restart_pad();
+                link.restart_pad();
             }
         }
         _ => {}
