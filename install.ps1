@@ -16,8 +16,9 @@ Assert-Disconnected
 $oldPackages = @(Get-Package)
 $oldSignatures = @(Get-Signature)
 $layout = Get-Layout
-# The previous version goes first: when it is removed after the new one is added, Windows
-# does not create the virtual gamepad until the controller is connected a second time.
+# The previous version goes first, so that Windows can give the new one the same INF name.
+# When that name or the ID of the virtual gamepad changes, Windows was seen to create the
+# gamepad only on the second connection.
 $backup = Join-Path $env:TEMP "switchpad-$([guid]::NewGuid())"
 try {
     foreach ($name in $oldPackages) {
@@ -37,7 +38,7 @@ try {
             $end = (Get-Date).AddSeconds(20)
             do {
                 Start-Sleep -Milliseconds 500
-                $pad = Get-CimInstance Win32_PnPEntity -Filter "PNPClass='HIDClass'" | Where-Object HardwareID -contains 'SWC\VID_1209&PID_0001'
+                $pad = Get-CimInstance Win32_PnPEntity -Filter "PNPClass='HIDClass'" | Where-Object { Test-Pad $_ }
             } until (($pad -and $pad.Status -eq 'OK') -or (Get-Date) -gt $end)
             if (-not $pad) { throw (T 'Windows did not create the virtual gamepad.' 'Windows не создала виртуальный геймпад.') }
             if ($pad.Status -ne 'OK') { throw (T "The virtual gamepad did not start: code $($pad.ConfigManagerErrorCode)" "Виртуальный геймпад не запустился: код $($pad.ConfigManagerErrorCode)") }
@@ -64,4 +65,4 @@ try {
 } finally {
     if ($backup -and (Test-Path $backup)) { Remove-Item $backup -Recurse }
 }
-T 'SwitchPad is installed. Connect the controller (8BitDo: S mode) and run buttons.ps1.' 'Драйвер SwitchPad установлен. Подключите геймпад (8BitDo: режим S) и запустите buttons.ps1.'
+T 'SwitchPad is installed. Connect the controller (8BitDo: S mode) and run buttons.ps1. If the gamepad is not found, reconnect it once.' 'Драйвер SwitchPad установлен. Подключите геймпад (8BitDo: режим S) и запустите buttons.ps1. Если геймпад не найден, переподключите его один раз.'

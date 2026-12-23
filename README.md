@@ -85,7 +85,6 @@ Places that differ from Linux on purpose are marked "Differs from Linux" in the 
 
 - A game that reads both XInput and the controller itself may react to every press twice. SwitchPad does not hide the original controller, because Steam and SDL games would then lose its gyro.
 - The two devices of a controller must run in the same process. If the driver keeps crashing, Windows may move them apart, and the virtual gamepad then stays silent.
-- The virtual gamepad uses the hardware ID `VID_1209&PID_0001`, which [pid.codes](https://pid.codes/1209/0001/) reserves for private testing. It must be replaced before anyone distributes a built driver.
 - The package does not pass `infverif /h`, which Microsoft signing requires, because the INF refers to `xinputhid`.
 
 ## Development

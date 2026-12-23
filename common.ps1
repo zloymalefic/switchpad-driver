@@ -4,12 +4,16 @@ $subject = 'CN=SwitchPad Local Test'
 $service = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\WUDF\Services\switchpad'
 $parameters = "$service\Parameters"
 $setting = 'ButtonsByPosition'
+# The second ID is from versions up to 0.1.0-alpha.2.
+$padIds = 'SWC\SwitchPad_Gamepad', 'SWC\VID_1209&PID_0001'
+
+function Test-Pad($Device) { [bool]($Device.HardwareID | Where-Object { $_ -in $padIds }) }
 
 function T($en, $ru) { if ((Get-UICulture).Name -like 'ru*') { $ru } else { $en } }
 
 # While the controller is connected, Xbox services keep it open and Windows cannot replace the driver without a restart.
 function Assert-Disconnected {
-    if (Get-PnpDevice -PresentOnly | Where-Object HardwareID -contains 'SWC\VID_1209&PID_0001') {
+    if (Get-PnpDevice -PresentOnly | Where-Object { Test-Pad $_ }) {
         throw (T 'Switch the controller to X mode or turn it off first.' 'Сначала переключите геймпад в режим X или выключите его.')
     }
 }

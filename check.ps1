@@ -2,7 +2,7 @@
 # Read only: which devices Windows sees and whether input reaches XInput.
 param([int]$Seconds = 10)
 function T($en, $ru) { if ((Get-UICulture).Name -like 'ru*') { $ru } else { $en } }
-Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_057E&PID_2009' -or ($_.HardwareID -match 'VID_1209&PID_0001') } |
+Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_057E&PID_2009' -or ($_.HardwareID -match 'SwitchPad_Gamepad|VID_1209&PID_0001') } |
     ForEach-Object {
         $p = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_ProblemCode, DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_Stack
         [pscustomobject]@{

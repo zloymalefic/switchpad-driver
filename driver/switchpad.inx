@@ -27,11 +27,10 @@ switchpad.dll = 1
 %Usb.Desc% = Usb, USB\VID_057E&PID_2009
 ; Created by AddComponent below as a child of the controller, so it comes and goes
 ; with it and shares its container. WGI hides 057E:2009 with this usage by the
-; numbers in a device ID (Control\GameInput\Devices), so this one has its own:
-; pid.codes keeps 1209:0001 for private tests, a release needs a registered PID.
+; numbers in a device ID (Control\GameInput\Devices), so this ID has no numbers.
 ; The device itself still reports 057E:2009, which is what SDL compares to skip
 ; the second copy.
-%Pad.Desc% = Pad, SWC\VID_1209&PID_0001
+%Pad.Desc% = Pad, SWC\SwitchPad_Gamepad
 
 [CopyDll]
 switchpad.dll
@@ -52,7 +51,7 @@ AddComponent = XInput,, XInputComponent
 
 ; Windows puts SWC\ in front of the ID.
 [XInputComponent]
-ComponentIDs = VID_1209&PID_0001
+ComponentIDs = SwitchPad_Gamepad
 Description  = %Pad.Desc%
 
 [Usb.NT.Services]
