@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --locked -p switchpad-core --all-targets -- -D warnings
+      - run: cargo test --locked -p switchpad-core
+  driver:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - name: Install the WDK
+        run: winget install --id Microsoft.WindowsWDK.10.0.26100 --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --features switchpad/selftest -- -D warnings
+      - run: cargo test --locked -p switchpad
+      - name: Build the package
+        run: powershell -ExecutionPolicy Bypass -File .\build.ps1

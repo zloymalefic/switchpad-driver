@@ -1,3 +1,4 @@
+# On a PC where rustup defaults to the GNU variant, use +1.100.1-x86_64-pc-windows-msvc.
 [toolchain]
-channel = "stable-x86_64-pc-windows-msvc"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]

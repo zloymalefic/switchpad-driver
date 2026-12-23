@@ -12,7 +12,9 @@ function Invoke-Tool([string]$exe, [string[]]$arguments) {
     if ($LASTEXITCODE) { throw "$(Split-Path $exe -Leaf): exit code $LASTEXITCODE" }
 }
 $features = if ($SelfTest) { '--features', 'selftest' }
-Invoke-Tool "$env:USERPROFILE\.cargo\bin\cargo.exe" (@('build', '--release', '-p', 'switchpad', '--quiet') + $features)
+# The pinned version, always in the MSVC variant: the GNU one cannot build the driver.
+$version = [regex]::Match((Get-Content rust-toolchain.toml -Raw), 'channel = "([^"]+)"').Groups[1].Value
+Invoke-Tool "$env:USERPROFILE\.cargo\bin\rustup.exe" (@('run', '--install', "$version-x86_64-pc-windows-msvc", 'cargo', 'build', '--locked', '--release', '-p', 'switchpad', '--quiet') + $features)
 $out = Join-Path $PSScriptRoot 'package'
 if (-not (Test-Path $out)) { New-Item -ItemType Directory $out | Out-Null }
 foreach ($name in 'switchpad.dll', 'switchpad.inf', 'switchpad.cat') {
@@ -22,8 +24,8 @@ foreach ($name in 'switchpad.dll', 'switchpad.inf', 'switchpad.cat') {
 Copy-Item target\x86_64-pc-windows-msvc\release\switchpad.dll $out
 # wdk-build turns on the integrity check, which only accepts signatures that lead to Microsoft.
 # A signed package catalog is enough for a user-mode driver.
-$editbin = (Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\editbin.exe", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\editbin.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
-if (-not $editbin) { throw 'editbin.exe not found. Install the C++ tools of Visual Studio 2022.' }
+$editbin = (Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\editbin.exe", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\editbin.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
+if (-not $editbin) { throw 'editbin.exe not found. Install the C++ tools of Visual Studio.' }
 Invoke-Tool $editbin @('/nologo', '/INTEGRITYCHECK:NO', '/RELEASE', "$out\switchpad.dll")
 Copy-Item driver\switchpad.inx "$out\switchpad.inf"
 Invoke-Tool "$bin\x64\stampinf.exe" @('-f', "$out\switchpad.inf", '-d', '*', '-a', 'amd64', '-u', '2.31.0', '-v', '*')
