@@ -51,6 +51,8 @@ The controller goes back to the standard Windows driver.
 
 ## If something does not work
 
+**Games do not see the gamepad right after an update.** Disconnect the controller and connect it again. After some updates Windows creates the virtual gamepad only on the second connection.
+
 **The buttons are wrong in a Steam game.** Steam Input replaces the controller with its own, so the driver's layout does not reach the game. Open the game's Properties > Controller and choose "Disable Steam Input". Gyro set up in Steam stops working in that game.
 
 **A game reacts to buttons while another window is open.** Programs that read the controller directly decide for themselves whether to listen in the background. Look for such a setting in the game.
