@@ -107,7 +107,7 @@ fn packets() {
     assert_eq!(s.device_info().as_bytes(), expect(&[1, 0], &[0x02]));
     assert_eq!(s.flash_read(0x603D, 9).as_bytes(), expect(&[1, 1], &[0x10, 0x3D, 0x60, 0, 0, 9]));
     assert_eq!(s.full_report_mode().as_bytes(), expect(&[1, 2], &[0x03, 0x30]));
-    assert_eq!(s.player_lights(1).as_bytes(), expect(&[1, 3], &[0x30, 1]));
+    assert_eq!(s.player_lights(8).as_bytes(), expect(&[1, 3], &[0x30, 1]));
     for _ in 4..16 {
         s.enable_motion();
     }

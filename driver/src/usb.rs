@@ -17,6 +17,7 @@ use wdk_sys::STATUS_DEVICE_NOT_READY;
 use crate::{
     hid::{self, Reports, Strings},
     link::{Link, lock},
+    player::Player,
     wdf::{
         self, ContextType, Device, DeviceInit, Request, Timer,
         usb::{PACKET_LEN, Pipes, UsbDevice},
@@ -41,6 +42,8 @@ struct Hardware {
 struct State {
     /// Present while the controller is powered.
     session: Option<Session>,
+    /// Keeps the number taken for as long as the session.
+    player: Option<Player>,
     /// When the timer fires next.
     armed: Option<u64>,
 }
@@ -148,7 +151,9 @@ impl Usb {
     fn start(&self, layout: Layout) {
         let mut s = lock(&self.state);
         let now = self.now();
-        s.session = Some(Session::start(layout, now, &mut |p| self.send(p)));
+        s.player = Player::new();
+        let player = s.player.as_ref().map_or(0, Player::number);
+        s.session = Some(Session::start(layout, player, now, &mut |p| self.send(p)));
         self.arm(&mut s, now);
     }
 

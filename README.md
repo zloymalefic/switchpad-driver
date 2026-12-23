@@ -31,6 +31,7 @@ Windows has no XInput support for this controller, so Game Bar, the Xbox app and
 | Games without Steam Input | works (Hogwarts Legacy) |
 | Gyro and rumble in SDL games | the game detects them, not yet confirmed in play |
 | Rumble through XInput | works |
+| Player lights show the number of the controller | work with one controller |
 | Several controllers at once | implemented, not tested |
 | Game Bar while Steam is running | not tested |
 | Bluetooth connection to the PC, Joy-Cons, Switch 2 controllers | not supported |

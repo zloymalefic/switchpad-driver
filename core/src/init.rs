@@ -31,6 +31,7 @@ enum Step {
     EnableMotion,
     ReportMode,
     EnableVibration,
+    PlayerLights,
     Done,
     Failed,
 }
@@ -61,14 +62,17 @@ pub enum Action {
 pub struct Init {
     step: Step,
     attempt: u8,
+    player: usize,
     setup: Setup,
 }
 
 impl Init {
-    pub fn start(sender: &mut Sender) -> (Self, Action) {
+    /// `player`: number to show on the controller, from 0.
+    pub fn start(player: usize, sender: &mut Sender) -> (Self, Action) {
         let mut init = Self {
             step: Step::Handshake,
             attempt: 1,
+            player,
             setup: Setup {
                 controller_type: 0,
                 mac: [0; 6],
@@ -115,6 +119,7 @@ impl Init {
             Step::EnableMotion => (sender.enable_motion(), 1000),
             Step::ReportMode => (sender.full_report_mode(), 1000),
             Step::EnableVibration => (sender.enable_vibration(), 250),
+            Step::PlayerLights => (sender.player_lights(self.player), 250),
             Step::Done => return Action::Done,
             Step::Failed => return Action::Failed,
             _ => match self.flash() {
@@ -148,8 +153,9 @@ impl Init {
                 (Step::ReportMode, sub::SET_REPORT_MODE) => Step::EnableVibration,
                 (Step::EnableVibration, sub::ENABLE_VIBRATION) => {
                     self.setup.has_vibration = true;
-                    Step::Done
+                    Step::PlayerLights
                 }
+                (Step::PlayerLights, sub::SET_PLAYER_LIGHTS) => Step::Done,
                 (_, sub::FLASH_READ) => {
                     // The reply repeats address and length, so a late answer to
                     // an earlier request is not taken for this one.
@@ -184,11 +190,16 @@ impl Init {
     }
 
     pub fn on_timeout(&mut self, sender: &mut Sender) -> Action {
-        let is_usb = matches!(
+        // The USB steps have their own way on, and the lights are not worth waiting for.
+        let once = matches!(
             self.step,
-            Step::Handshake | Step::Baudrate | Step::HandshakeAgain | Step::StartStream
+            Step::Handshake
+                | Step::Baudrate
+                | Step::HandshakeAgain
+                | Step::StartStream
+                | Step::PlayerLights
         );
-        if !is_usb && self.attempt < ATTEMPTS {
+        if !once && self.attempt < ATTEMPTS {
             self.attempt += 1;
             return self.action(sender);
         }
@@ -204,7 +215,8 @@ impl Init {
             Step::RightStick { .. } => Step::EnableMotion,
             // Differs from Linux: buttons are useful without motion or rumble.
             Step::EnableMotion => Step::ReportMode,
-            Step::EnableVibration | Step::Done => Step::Done,
+            Step::EnableVibration => Step::PlayerLights,
+            Step::PlayerLights | Step::Done => Step::Done,
             Step::DeviceInfo | Step::ReportMode | Step::Failed => Step::Failed,
         };
         self.enter(next, sender)

@@ -47,7 +47,7 @@ impl Fake {
 
     fn run(&mut self) -> (Option<Setup>, Vec<Vec<u8>>) {
         let mut sender = Sender::default();
-        let (mut init, mut action) = Init::start(&mut sender);
+        let (mut init, mut action) = Init::start(1, &mut sender);
         let mut sent = vec![];
         loop {
             assert!(sent.len() < 60, "does not finish");
@@ -81,7 +81,8 @@ fn genuine_controller() {
     assert_eq!(s.right, Stick::DEFAULT); // erased flash
     assert!(s.has_motion && s.has_vibration);
     assert_eq!(sent[..4], [[0x80, 2], [0x80, 3], [0x80, 2], [0x80, 4]]);
-    assert_eq!(sent.len(), 12);
+    assert_eq!(sent.len(), 13);
+    assert_eq!(sent[12][10..], [0x30, 0b0011]); // second player
 }
 
 #[test]
@@ -98,8 +99,10 @@ fn user_calibration_wins() {
 #[test]
 fn optional_features_may_be_missing() {
     let mut f = Fake::new();
-    f.mute = vec![(0x80, 2), (0x80, 3), (0x80, 4), (1, 0x10), (1, 0x40), (1, 0x48)];
-    let s = f.run().0.unwrap();
+    f.mute = vec![(0x80, 2), (0x80, 3), (0x80, 4), (1, 0x10), (1, 0x40), (1, 0x48), (1, 0x30)];
+    let (setup, sent) = f.run();
+    let s = setup.unwrap();
+    assert_eq!(sent.iter().filter(|p| p.get(10) == Some(&0x30)).count(), 1); // not repeated
     assert!(!s.has_motion && !s.has_vibration);
     assert_eq!(s.left, Stick::DEFAULT);
 }
@@ -122,14 +125,14 @@ fn licensed_controller_skips_stick_flash() {
     f.kind = 6;
     let (setup, sent) = f.run();
     assert_eq!(setup.unwrap().left, Stick::DEFAULT);
-    assert_eq!(sent.len(), 8);
+    assert_eq!(sent.len(), 9);
 }
 
 #[test]
 fn late_flash_reply_is_ignored() {
     let mut f = Fake::new();
     let mut sender = Sender::default();
-    let (mut init, mut action) = Init::start(&mut sender);
+    let (mut init, mut action) = Init::start(0, &mut sender);
     let mut previous: Option<Vec<u8>> = None;
     while let Action::Send { packet, .. } = action {
         if let Some(old) = previous.take() {
